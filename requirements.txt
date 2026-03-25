@@ -1,0 +1,6 @@
+streamlit
+openai
+pillow
+python-docx
+reportlab
+python-dotenv
