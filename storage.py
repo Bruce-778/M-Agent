@@ -8,6 +8,11 @@ from typing import List, Optional
 
 
 DB_PATH = Path(__file__).parent / "collab.db"
+LEGACY_TEXT_PATTERNS = (
+    "%【离线演示模式】未检测到 OPENAI_API_KEY%",
+    "%可设置环境变量后切换到真实多智能体推理%",
+    "%【在线模型调用失败，已切换到安全兜底结果】%",
+)
 
 
 @dataclass
@@ -188,3 +193,63 @@ def list_room_events(room_id: str, limit: int = 50) -> List[RoomEvent]:
         return [RoomEvent(**dict(row)) for row in rows]
     finally:
         conn.close()
+
+
+def find_rooms_with_legacy_content(limit: Optional[int] = None) -> List[Room]:
+    where = " OR ".join(["draft_text LIKE ?"] * len(LEGACY_TEXT_PATTERNS))
+    sql = (
+        "SELECT room_id, title, draft_text, version, last_editor, updated_at "
+        f"FROM rooms WHERE {where} ORDER BY updated_at DESC"
+    )
+    params: list[object] = list(LEGACY_TEXT_PATTERNS)
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
+
+    conn = _conn()
+    try:
+        rows = conn.execute(sql, tuple(params)).fetchall()
+        return [Room(**dict(row)) for row in rows]
+    finally:
+        conn.close()
+
+
+def reset_room_state(room_id: str, actor: str, clear_events: bool = False) -> Optional[Room]:
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = _conn()
+    try:
+        cur = conn.execute(
+            """
+            UPDATE rooms
+            SET draft_text = '', version = version + 1, last_editor = ?, updated_at = ?
+            WHERE room_id = ?
+            """,
+            (actor, now, room_id),
+        )
+        if cur.rowcount != 1:
+            return None
+
+        if clear_events:
+            conn.execute("DELETE FROM room_events WHERE room_id = ?", (room_id,))
+
+        conn.execute(
+            """
+            INSERT INTO room_events (room_id, actor, event_type, payload, created_at)
+            VALUES (?, ?, 'maintenance_reset', ?, ?)
+            """,
+            (room_id, actor, f"history_cleared={1 if clear_events else 0}", now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return get_room(room_id)
+
+
+def cleanup_legacy_rooms(actor: str, clear_events: bool = True) -> List[Room]:
+    cleaned: List[Room] = []
+    for room in find_rooms_with_legacy_content():
+        latest = reset_room_state(room.room_id, actor=actor, clear_events=clear_events)
+        if latest:
+            cleaned.append(latest)
+    return cleaned

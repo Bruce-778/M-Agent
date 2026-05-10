@@ -21,7 +21,7 @@ M-Agent 是一个基于 Streamlit 的本地 Web 应用，集成多模态输入�
 | 层级 | 技术 |
 |------|------|
 | 前端 | Streamlit + 自定义 CSS（Gemini 风格暗色主题） |
-| 模型 | OpenAI-compatible API（默认 Gemini 2.5 Flash） |
+| 模型 | OpenAI-compatible API（支持 `OPENAI_MODEL` 自定义模型名） |
 | 存储 | SQLite（用户、房间、事件） |
 | 认证 | PBKDF2-HMAC-SHA256 + 随机盐 |
 
@@ -50,9 +50,11 @@ chmod +x start.sh
 
 ```bash
 cp .env.example .env
-# 编辑 .env，填写 OPENAI_API_KEY 和 OPENAI_BASE_URL
+# 编辑 .env，填写 OPENAI_API_KEY、OPENAI_BASE_URL，按需补充 OPENAI_MODEL
 ./start.sh
 ```
+
+如果已经配置了 API Key 但仍无法在线推理，新的侧边栏「模型诊断」会明确展示是未验证、鉴权失败、额度不足还是模型名不匹配，不再把所有错误都误判成“没配置 key”。
 
 ## 目录结构
 

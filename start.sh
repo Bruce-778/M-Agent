@@ -14,7 +14,9 @@ pip install -r requirements.txt
 
 if [ -f ".env" ]; then
   # shellcheck disable=SC1091
+  set -a
   source .env
+  set +a
 fi
 
 if [ -z "${OPENAI_API_KEY:-}" ]; then
